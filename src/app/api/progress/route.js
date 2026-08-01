@@ -68,8 +68,7 @@ export async function POST(request) {
       );
     }
     const body = await request.json().catch(() => ({}));
-    const { problemId, status } = body;
-
+    const { problemId, status, localDate } = body;
     if (!problemId || !status) {
       return jsonResponse({ error: "problemId and status are required" }, 400);
     }
@@ -78,6 +77,24 @@ export async function POST(request) {
     if (!validStatuses.includes(status)) {
       return jsonResponse({ error: `status must be one of: ${validStatuses.join(", ")}` }, 400);
     }
+    const today = new Date().toISOString().split("T")[0];
+
+const tomorrow = new Date(Date.now() + 86400000)
+  .toISOString()
+  .split("T")[0];
+
+const yesterday = new Date(Date.now() - 86400000)
+  .toISOString()
+  .split("T")[0];
+
+let verifiedLocalDate = localDate || today;
+
+if (
+  verifiedLocalDate < yesterday ||
+  verifiedLocalDate > tomorrow
+) {
+  verifiedLocalDate = today;
+}
 
     const cookieStore = await cookies();
     const supabase = getSupabaseServerClient(cookieStore);
@@ -97,9 +114,13 @@ export async function POST(request) {
     let currentStreak = 0;
     let longestStreak = 0;
     if (status === "Completed") {
-      const { data, error } = await supabase.rpc('increment_streak_on_completion', {
-        p_user_id: authResult.user.id,
-      });
+      const { data, error } = await supabase.rpc(
+  "increment_streak_on_completion",
+  {
+    p_user_id: authResult.user.id,
+    p_local_date: verifiedLocalDate,
+  }
+);
       if (error) return jsonResponse({ error: error.message }, 500);
       currentStreak = data?.[0]?.current_streak ?? 0;
       longestStreak = data?.[0]?.longest_streak ?? 0;
